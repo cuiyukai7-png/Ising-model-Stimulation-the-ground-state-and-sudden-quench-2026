@@ -1,103 +1,63 @@
-using DelimitedFiles
 using Plots
+using DelimitedFiles
 
-let
-  # 1. Setup paths and parameters
-  N_values = [50, 100, 150, 200, 250]
-  inv_N = 1.0 ./ N_values # X-axis for scaling plot
-  
-  # Your target directory
-  base_path = "/Users/cuiyukai/Desktop/Scientific Research Training/Data/Entanglement entropy/DMRG data/"
-  
-  # Achromat-friendly crimson gradient
-  custom_colors = ["#F5A3A9", "#EE6D75", "#E63946", "#A02731", "#5A161C"]
-  plot_font = "Computer Modern"
-  
-  println("Processing entropy data for scaling analysis...\n")
+# 1. Tell Julia exactly where your saved data is
+data_address = "/Users/cuiyukai/Desktop/Scientific Research Training/Data/TEBD/quench_results_J1=5.0,J2=1.5-4.5.txt"
+println("Loading data from hard drive...")
+data = readdlm(data_address)
 
-  # 2. Setup the empty plots for multi-panel display
-  
-  # --- P1: Phase Picture (S vs J/h) ---
-  p1 = plot(title = "(a) Entanglement Entropy Phase Diagram",
-            xlabel = "Interaction Strength (J/h)",
-            ylabel = "Entanglement Entropy (S)",
-            framestyle = :box, grid = true, gridalpha = 0.3, gridstyle = :dash,
-            fontfamily = plot_font, tickfontsize = 10, guidefontsize = 12, 
-            titlefontsize = 13, dpi = 300, margin = 5Plots.mm,
-            legend = :topleft)
+# 2. Extract the columns
+t_data = data[:, 1]
+z_lines = data[:, 2:5] 
 
-  # --- P2: Finite-Size Scaling (Peak locations vs 1/N) ---
-  p2 = plot(title = "(b) Finite-Size Scaling",
-            xlabel = "Inverse System Size (1/N)",
-            ylabel = "Numerical Critical Point Jc(N)",
-            framestyle = :box, grid = true, gridalpha = 0.3, gridstyle = :dash,
-            fontfamily = plot_font, tickfontsize = 10, guidefontsize = 12, 
-            titlefontsize = 13, dpi = 300, margin = 5Plots.mm,
-            xlims = (0.0, maximum(inv_N) * 1.15), # Slightly widened to fit the text labels
-            legend = :bottomright) # Moved legend so it doesn't cover the N=50 label
+println("Generating customized beautiful plot with middle arrows...")
 
-  # Array to store the extracted x-coordinates of the entropy peaks
-  entropy_peak_locations = Float64[]
+# Find the exact middle index of your time array
+mid_idx = div(length(t_data), 2)
 
-  # 3. Loop through and process each dataset
-  for (i, N) in enumerate(N_values)
-    filename = base_path * "DMRG Entropy of Ising model with N=" * string(N) * ".txt"
-    
-    loaded_data = readdlm(filename, ',')
-    x_data = loaded_data[:, 1]
-    y_data = loaded_data[:, 2] 
-    
-    # --- Action for Picture 1: Add raw lines ---
-    plot!(p1, x_data, y_data, 
-          label = "N = $N", 
-          linewidth = 2.5, 
-          linecolor = custom_colors[i])
+# Define our custom crimson gradient (Lightest to Darkest)
+crimson_gradient = ["#F4A5A8" "#ED6F75" "#E63946" "#A31A24"]
 
-    # --- Action for Picture 2: Find the peak location ---
-    peak_idx = argmax(y_data)
-    push!(entropy_peak_locations, x_data[peak_idx])
-  end
+# Define 4 different arrow styles (Note the spaces between them to make a row vector!)
+custom_arrows = [arrow(:open, 1.5) arrow(:closed, 1.5) arrow(:open, 2.5) arrow(:closed, 2.5)]
 
-  # 4. Perform Linear Regression for Picture 2 (A \ y)
-  A = hcat(ones(length(inv_N)), inv_N) 
-  fit_results = A \ entropy_peak_locations
-  intercept_critical_point = fit_results[1]
-  slope = fit_results[2]
+# 3. Draw the FIRST HALF of the picture (WITH arrows)
+p = plot(t_data[1:mid_idx], z_lines[1:mid_idx, :], 
+         
+         labels = ["J = 1.0" "J = 2.0" "J = 3.0" "J = 4.0"],
+         
+         title = "Sudden Quench Dynamics (Starting at J = 5.0)",
+         xlabel = "Time (t)",
+         ylabel = "Magnetization ⟨z⟩",
+         linewidth = 2.5, 
+         
+         # Apply our custom crimson red colors
+         linecolor = crimson_gradient, 
+         
+         # Apply our custom arrows!
+         arrow = custom_arrows,
+         
+         framestyle = :box,
+         grid = true,
+         gridalpha = 0.3,
+         fontfamily = "Computer Modern",
+         
+         legend = :topleft, 
+         
+         dpi = 300) 
 
-  # 5. Build Picture 2 (Finite-Size Scaling Plot)
-  
-  # Plot the fitted regression line
-  x_line = range(0.0, maximum(inv_N) * 1.15, length=100)
-  y_line = intercept_critical_point .+ slope .* x_line
-  plot!(p2, x_line, y_line, 
-        label = "Linear Fit", linewidth = 2, 
-        linecolor = "#E63946", linestyle = :dash)
-        
-  # Plot the extrapolated thermodynamic limit (Star at x=0)
-  scatter!(p2, [0.0], [intercept_critical_point], 
-           label = "Jc(∞) ≈ $(round(intercept_critical_point, digits=4))", 
-           markershape = :star5, markersize = 10, 
-           markercolor = "#E63946", markerstrokewidth=0)
-           
-  # Plot the actual data points (Circles)
-  scatter!(p2, inv_N, entropy_peak_locations, 
-           label = "Entropy Peaks", 
-           markershape = :circle, markersize = 6, 
-           markercolor = :white, markerstrokewidth=2, 
-           markerstrokecolor = "#E63946")
+# 4. Draw the SECOND HALF of the picture (WITHOUT arrows)
+# We use `plot!` to add this to the existing canvas.
+# Setting `label = ""` ensures these line segments don't create duplicate legend entries.
+plot!(p, t_data[mid_idx:end], z_lines[mid_idx:end, :],
+      label = "", 
+      linewidth = 2.5,
+      linecolor = crimson_gradient)
+         
+# 5. Display the plot in VS Code
+display(p)
 
-  # --- NEW: Add the N labels next to each point ---
-  for (i, N) in enumerate(N_values)
-    # We add a tiny offset to the Y coordinate so the text floats above the circle
-    # The `:bottom` alignment anchors the bottom of the text to the coordinate
-    y_offset = 0.002 
-    annotate!(p2, inv_N[i], entropy_peak_locations[i] + y_offset, 
-              text("N=$N", 9, :bottom, plot_font, :black))
-  end
-
-  # 6. Combine and display both pictures side-by-side
-  final_plot = plot(p1, p2, layout = (1, 2), size = (1200, 500))
-  display(final_plot)
-  
-  println("\nPlotting complete! Labels added successfully.")
-end
+# 6. Save the final picture
+picture_address = "/Users/cuiyukai/Desktop/Scientific Research Training/Data/TEBD/Quench_Graph_J1=5.0,J2>1.png"
+savefig(p, picture_address)
+println("Picture saved successfully to your folder!")
